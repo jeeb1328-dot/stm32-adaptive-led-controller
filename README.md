@@ -34,7 +34,7 @@ STM32F103RB 기반의 주변 밝기 감지 및 LED 자동 밝기 제어 시스�
 - [x] PlatformIO 개발 환경 구성
 - [x] GPIO 구현
 - [x] UART 구현
-- [ ] ADC 구현
+- [x] ADC 구현
 - [ ] TIM3 1 kHz 트리거 구현
 - [ ] DMA 연동
 - [ ] PWM 20 kHz 출력
