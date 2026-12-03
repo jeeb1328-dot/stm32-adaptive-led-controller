@@ -36,6 +36,8 @@
 #define ADC_MAX_VALUE        4095U
 #define ADC_VREF_MV          3300U
 #define NIGHT_THRESHOLD_MV   1000U
+
+#define ADC_DMA_BUFFER_SIZE  1U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -45,6 +47,7 @@
 
 /* Private variables ---------------------------------------------------------*/
 ADC_HandleTypeDef hadc1;
+DMA_HandleTypeDef hdma_adc1;
 
 TIM_HandleTypeDef htim3;
 
@@ -54,11 +57,17 @@ UART_HandleTypeDef huart2;
 uint16_t adc_value = 0;
 uint16_t voltage_mv = 0;
 uint8_t night_mode = 0;
+
+volatile uint16_t adc_dma_buffer[ADC_DMA_BUFFER_SIZE] = {0};
+volatile uint8_t adc_data_ready = 0;
+
+uint32_t last_uart_tx = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
+static void MX_DMA_Init(void);
 static void MX_USART2_UART_Init(void);
 static void MX_ADC1_Init(void);
 static void MX_TIM3_Init(void);
@@ -72,6 +81,8 @@ uint16_t ADC_ToMillivolts(uint16_t raw_value);
 void Process_LightData(uint16_t raw_value);
 
 void SamplingTimer_Start(void);
+
+void ADC_DMA_Start(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -108,6 +119,7 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_USART2_UART_Init();
   MX_ADC1_Init();
   MX_TIM3_Init();
@@ -116,12 +128,38 @@ int main(void)
   {
     Error_Handler();
   }
+
+  ADC_DMA_Start();
+  
+  SamplingTimer_Start();
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
-  {
+{
+    if (adc_data_ready != 0U)
+    {
+        uint16_t raw;
+
+        __disable_irq();
+        adc_data_ready = 0U;
+        raw = adc_dma_buffer[0];
+        __enable_irq();
+
+        Process_LightData(raw);
+    }
+
+    if ((HAL_GetTick() - last_uart_tx)
+        >= UART_TX_INTERVAL_MS)
+    {
+        last_uart_tx = HAL_GetTick();
+
+        UART_SendData(adc_value,
+                      voltage_mv,
+                      0U,
+                      night_mode);
+    }
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
@@ -301,6 +339,22 @@ static void MX_USART2_UART_Init(void)
 }
 
 /**
+  * Enable DMA controller clock
+  */
+static void MX_DMA_Init(void)
+{
+
+  /* DMA controller clock enable */
+  __HAL_RCC_DMA1_CLK_ENABLE();
+
+  /* DMA interrupt init */
+  /* DMA1_Channel1_IRQn interrupt configuration */
+  HAL_NVIC_SetPriority(DMA1_Channel1_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(DMA1_Channel1_IRQn);
+
+}
+
+/**
   * @brief GPIO Initialization Function
   * @param None
   * @retval None
@@ -407,6 +461,27 @@ void SamplingTimer_Start(void)
     if (HAL_TIM_Base_Start(&htim3) != HAL_OK)
     {
         Error_Handler();
+    }
+}
+
+void ADC_DMA_Start(void)
+{
+    if (HAL_ADC_Start_DMA(&hadc1,
+                          (uint32_t *)adc_dma_buffer,
+                          ADC_DMA_BUFFER_SIZE) != HAL_OK)
+    {
+        Error_Handler();
+    }
+}
+
+void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
+{
+    if (hadc->Instance == ADC1)
+    {
+        HAL_GPIO_TogglePin(SAMPLE_MON_GPIO_Port,
+                           SAMPLE_MON_Pin);
+
+        adc_data_ready = 1;
     }
 }
 /* USER CODE END 4 */

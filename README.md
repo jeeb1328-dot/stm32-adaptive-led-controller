@@ -44,6 +44,35 @@ TIM3 하드웨어 트리거를 이용하여 일정한 주기로
 ADC 변환을 수행하도록 설계했습니다.
 실제 데이터 취득 및 검증은 DMA 연동 단계에서 진행합니다.
 
+## DMA - ADC Automatic Data Acquisition
+
+-  DMA Controller: DMA1
+-  DMA Channel: Channel 1
+-  DMA Request: ADC1
+-  Direction: Peripheral to Memory
+-  Mode: Circular
+-  Peripheral Data Width: Half Word (16bit)
+-  Memory Data Width: Half Word (16bit)
+-  Peripheral Increment: Disabled
+-  Memory Increment: Disabled
+-  Buffer Size: 1
+-  Priority: High
+
+TIM3의 1kHz 하드웨어 트리거에 의해 ADC 변환이
+수행되며, DMA를 통해 변환 결과를 메모리에
+자동 저장하도록 구현했습니다.
+
+DMA 전송 완료 콜백에서 PB0를 토글하고,
+main 반복문에서 ADC 데이터를 처리하여
+야간 표시 LED를 제어하도록 구현했습니다.
+
+UART는 100ms마다 최신 ADC 측정값과
+입력 전압, 야간 상태를 전송하도록 구성했습니다.
+
+-  Expected ADC Sampling Frequency: 1kHz
+-  Expected PB0 Frequency: 500Hz
+-  UART Transmission Interval: 100ms
+
 ## 개발 진행 상황
 
 - [x] CubeMX 기본 프로젝트 생성
@@ -53,7 +82,7 @@ ADC 변환을 수행하도록 설계했습니다.
 - [x] UART 구현
 - [x] ADC 구현
 - [x] TIM3 1 kHz 트리거 구현
-- [ ] DMA 연동
+- [x] DMA 연동
 - [ ] PWM 20 kHz 출력
 - [ ] 전체 시스템 통합
 - [ ] Proteus 시뮬레이션
