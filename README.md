@@ -32,8 +32,8 @@ STM32F103RB 기반의 주변 밝기 감지 및 LED 자동 밝기 제어 시스�
 - [x] CubeMX 기본 프로젝트 생성
 - [x] 72 MHz 시스템 클럭 설정
 - [x] PlatformIO 개발 환경 구성
-- [ ] GPIO 구현
-- [ ] UART 구현
+- [x] GPIO 구현
+- [x] UART 구현
 - [ ] ADC 구현
 - [ ] TIM3 1 kHz 트리거 구현
 - [ ] DMA 연동

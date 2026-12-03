@@ -21,7 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include <stdio.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -31,7 +31,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define UART_TX_INTERVAL_MS  100U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -51,7 +51,10 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART2_UART_Init(void);
 /* USER CODE BEGIN PFP */
-
+void UART_SendData(uint16_t adc_value,
+                   uint16_t voltage_mv,
+                   uint8_t duty_percent,
+                   uint8_t night_mode);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -220,7 +223,33 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+void UART_SendData(uint16_t adc_value,
+                   uint16_t voltage_mv,
+                   uint8_t duty_percent,
+                   uint8_t night_mode)
+{
+    char tx_buffer[80];
 
+    int length = snprintf(
+        tx_buffer,
+        sizeof(tx_buffer),
+        "ADC=%u, VIN=%umV, PWM=%u%%, NIGHT=%s\r\n",
+        (unsigned int)adc_value,
+        (unsigned int)voltage_mv,
+        (unsigned int)duty_percent,
+        night_mode ? "ON" : "OFF"
+    );
+
+    if (length > 0 && length < (int)sizeof(tx_buffer))
+    {
+        HAL_UART_Transmit(
+            &huart2,
+            (uint8_t *)tx_buffer,
+            (uint16_t)length,
+            20
+        );
+    }
+}
 /* USER CODE END 4 */
 
 /**
