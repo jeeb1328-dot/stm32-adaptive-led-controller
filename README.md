@@ -1,10 +1,20 @@
 # AutoLight Controller
 
-STM32F103RB 기반의 주변 밝기 감지 및 LED 자동 밝기 제어 시스템입니다. ADC로 주변 밝기를 측정하고, 측정값에 따라 PWM으로 LED 밝기를 조절하는 것을 목표로 합니다.
+STM32F103RB 기반의 주변 밝기 감지 및 LED 자동 밝기 제어 시스템입니다. ADC로 주변 밝기를 측정하고, 측정값에 따라 PWM으로 LED 밝기를 자동 제어하도록 구현했습니다.
 
 ## 프로젝트 개요
 
-주변 조도 센서의 아날로그 전압을 읽고, 센서 값에 맞춰 LED 밝기를 자동으로 변경합니다. STM32의 ADC, 타이머, DMA 및 PWM 기능을 활용합니다.
+주변 조도 센서의 아날로그 전압을 측정하고, 센서 값에 따라 LED 밝기를 자동으로 변경하는 시스템입니다. STM32의 ADC, TIMER, DMA, PWM, GPIO, UART 기능을 하나의 시스템으로 통합하여 구현했습니다.
+
+## 주요 기능
+
+- ADC를 이용한 주변 밝기 측정
+- TIM3 하드웨어 트리거 기반 1 kHz ADC 샘플링
+- DMA Circular Mode를 이용한 자동 데이터 취득
+- TIM1 기반 20 kHz PWM 출력 및 LED 밝기 제어
+- 입력 전압 1 V 미만에서 야간 표시 LED 활성화
+- PB0 GPIO를 이용한 ADC 샘플링 주기 모니터링
+- USART2를 이용한 실시간 시스템 상태 전송
 
 ## 목표 사양
 
@@ -27,6 +37,40 @@ STM32F103RB 기반의 주변 밝기 감지 및 LED 자동 밝기 제어 시스�
 - Proteus (STM32F103C8 시뮬레이션)
 - Analog Discovery 2 (WaveForms)
 
+## GPIO - Night Indicator and Sampling Monitor
+
+- PA5: Night Indicator LED
+- PB0: ADC Sampling Monitor
+- GPIO Mode: Output Push Pull
+- Initial State: LOW
+- Night Mode Threshold: 1000 mV
+- Expected PB0 Toggle Interval: 1 ms
+- Expected PB0 Frequency: 500 Hz
+
+입력 전압이 1 V 미만이면 PA5의 야간 표시 LED를
+활성화하고, 1 V 이상이면 비활성화하도록 구현했습니다.
+
+ADC 변환 결과의 DMA 전송이 완료될 때마다 PB0를
+토글하여 외부에서 ADC 샘플링 주기를 측정할 수
+있도록 구성했습니다.
+
+## ADC - Light Sensor Input
+
+- ADC: ADC1
+- Input Channel: Channel 0
+- Input Pin: PA0
+- Resolution: 12-bit
+- Data Alignment: Right Alignment
+- Reference Voltage: 3.3 V (Nominal)
+- ADC Clock: 12 MHz
+- Sampling Time: 55.5 Cycles
+- Continuous Conversion: Disabled
+- External Trigger: TIM3 TRGO
+- ADC Raw Value: 0~4095
+
+PA0를 통해 입력되는 주변 조도 센서의 아날로그 전압을
+12-bit 디지털 값으로 변환하도록 구현했습니다.
+
 ## TIM3 - ADC Sampling Timer
 
 - Timer Clock: 72MHz
@@ -37,12 +81,13 @@ STM32F103RB 기반의 주변 밝기 감지 및 LED 자동 밝기 제어 시스�
 - Target Sampling Frequency: 1kHz
 - Target Sampling Period: 1ms
 
-- Sampling Frequency = 72MHz / ((71+1) × (999+1))
-                     = 1000Hz
+Sampling Frequency = 72MHz / ((71+1) × (999+1))
+                   = 1000Hz
 
 TIM3 하드웨어 트리거를 이용하여 일정한 주기로
 ADC 변환을 수행하도록 설계했습니다.
-실제 데이터 취득 및 검증은 DMA 연동 단계에서 진행합니다.
+
+DMA와 연동하여 ADC 변환 결과를 자동으로 취득하도록 구현했습니다. 
 
 ## DMA - ADC Automatic Data Acquisition
 
@@ -63,19 +108,13 @@ TIM3의 1kHz 하드웨어 트리거에 의해 ADC 변환이
 자동 저장하도록 구현했습니다.
 
 DMA 전송 완료 콜백에서 PB0를 토글하고,
-main 반복문에서 ADC 데이터를 처리하여
-야간 표시 LED를 제어하도록 구현했습니다.
-
-UART는 100ms마다 최신 ADC 측정값과
-입력 전압, 야간 상태를 전송하도록 구성했습니다.
-
--  Expected ADC Sampling Frequency: 1kHz
--  Expected PB0 Frequency: 500Hz
--  UART Transmission Interval: 100ms
+main 반복문에서 최신 ADC 데이터를 처리하여
+야간 표시 LED 및 PWM LED 밝기를 제어하도록 구현했습니다.
 
 ## PWM - Automatic LED Brightness Control
 
 -  Timer: TIM1
+-  Timer Clock: 72 MHz
 -  Channel: Channel 1
 -  Output Pin: PA8
 -  Prescaler (PSC): 0
@@ -89,15 +128,35 @@ UART는 100ms마다 최신 ADC 측정값과
 PWM Frequency = 72 MHz / ((0+1) * (3599+1))
               = 20 kHz
 
+PWM Period = 1 / 20000 Hz
+           = 50 us
+
 CCR1 = (4095 - ADC_RAW) * 3600 / 4095
 
-ADC 측정값에 반비례하도록 PWM 듀티를 계산하여
-주변이 어두울수록 LED가 밝아지고,
+Duty Cycle (%) = CCR1 / 3600 * 100
+
+ADC 측정값이 증가할수록 PWM 듀티가 선형적으로
+감소하도록 설계하여 주변이 어두울수록 LED가 밝아지고,
 주변이 밝을수록 LED가 어두워지도록 구현했습니다.
+
+## UART - System Status Monitoring
+
+- Peripheral: USART2
+- TX Pin: PA2
+- RX Pin: PA3
+- Baud Rate: 115200 bps
+- Data Bits: 8
+- Parity: None
+- Stop Bits: 1
+- Hardware Flow Control: None
+- Transmission Interval: 100 ms
 
 USART2를 통해 ADC 측정값, 입력 전압,
 PWM 듀티 및 야간 상태를 100 ms 간격으로
 전송하도록 구성했습니다.
+
+PC 시리얼 터미널을 통해 시스템의 동작 상태를
+확인할 수 있도록 구현했습니다.
 
 ## 개발 진행 상황
 
@@ -110,11 +169,11 @@ PWM 듀티 및 야간 상태를 100 ms 간격으로
 - [x] TIM3 1 kHz 트리거 구현
 - [x] DMA 자동 데이터 취득 및 주변장치 연동
 - [x] PWM 20 kHz 밝기 제어
-- [ ] 전체 시스템 통합
+- [X] 전체 시스템 통합
 - [ ] Proteus 시뮬레이션
 - [ ] 실보드 및 AD2 측정·디버깅
 - [ ] 최종 보고서·영상·태그 제출
 
 ## 시연 동영상
 
-개발 완료 후 추가 예정입니다.
+개발 완료 후 YouTube 링크를 추가할 예정입니다.

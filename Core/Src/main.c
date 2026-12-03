@@ -143,6 +143,8 @@ int main(void)
   PWM_Start();
 
   ADC_DMA_Start();
+
+  last_uart_tx = HAL_GetTick();  //초기화가 끝난 시점을 기준으로 UART 전송 시간을 관리
   
   SamplingTimer_Start();
   /* USER CODE END 2 */
