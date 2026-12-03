@@ -27,6 +27,23 @@ STM32F103RB 기반의 주변 밝기 감지 및 LED 자동 밝기 제어 시스�
 - Proteus (STM32F103C8 시뮬레이션)
 - Analog Discovery 2 (WaveForms)
 
+## TIM3 - ADC Sampling Timer
+
+- Timer Clock: 72MHz
+- Prescaler (PSC): 71
+- Auto Reload Register (ARR): 999
+- Trigger Output: Update Event (TRGO)
+- ADC Trigger Source: TIM3 TRGO
+- Target Sampling Frequency: 1kHz
+- Target Sampling Period: 1ms
+
+- Sampling Frequency = 72MHz / ((71+1) × (999+1))
+                     = 1000Hz
+
+TIM3 하드웨어 트리거를 이용하여 일정한 주기로
+ADC 변환을 수행하도록 설계했습니다.
+실제 데이터 취득 및 검증은 DMA 연동 단계에서 진행합니다.
+
 ## 개발 진행 상황
 
 - [x] CubeMX 기본 프로젝트 생성
@@ -35,7 +52,7 @@ STM32F103RB 기반의 주변 밝기 감지 및 LED 자동 밝기 제어 시스�
 - [x] GPIO 구현
 - [x] UART 구현
 - [x] ADC 구현
-- [ ] TIM3 1 kHz 트리거 구현
+- [x] TIM3 1 kHz 트리거 구현
 - [ ] DMA 연동
 - [ ] PWM 20 kHz 출력
 - [ ] 전체 시스템 통합
