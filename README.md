@@ -73,6 +73,32 @@ UART는 100ms마다 최신 ADC 측정값과
 -  Expected PB0 Frequency: 500Hz
 -  UART Transmission Interval: 100ms
 
+## PWM - Automatic LED Brightness Control
+
+-  Timer: TIM1
+-  Channel: Channel 1
+-  Output Pin: PA8
+-  Prescaler (PSC): 0
+-  Auto Reload Register (ARR): 3599
+-  PWM Mode: PWM Mode 1
+-  Output Polarity: High
+-  PWM Frequency: 20 kHz
+-  PWM Period: 50 us
+-  Duty Cycle: 0~100%
+
+PWM Frequency = 72 MHz / ((0+1) * (3599+1))
+              = 20 kHz
+
+CCR1 = (4095 - ADC_RAW) * 3600 / 4095
+
+ADC 측정값에 반비례하도록 PWM 듀티를 계산하여
+주변이 어두울수록 LED가 밝아지고,
+주변이 밝을수록 LED가 어두워지도록 구현했습니다.
+
+USART2를 통해 ADC 측정값, 입력 전압,
+PWM 듀티 및 야간 상태를 100 ms 간격으로
+전송하도록 구성했습니다.
+
 ## 개발 진행 상황
 
 - [x] CubeMX 기본 프로젝트 생성
@@ -82,11 +108,12 @@ UART는 100ms마다 최신 ADC 측정값과
 - [x] UART 구현
 - [x] ADC 구현
 - [x] TIM3 1 kHz 트리거 구현
-- [x] DMA 연동
-- [ ] PWM 20 kHz 출력
+- [x] DMA 자동 데이터 취득 및 주변장치 연동
+- [x] PWM 20 kHz 밝기 제어
 - [ ] 전체 시스템 통합
 - [ ] Proteus 시뮬레이션
-- [ ] Analog Discovery 2 실측 및 디버깅
+- [ ] 실보드 및 AD2 측정·디버깅
+- [ ] 최종 보고서·영상·태그 제출
 
 ## 시연 동영상
 

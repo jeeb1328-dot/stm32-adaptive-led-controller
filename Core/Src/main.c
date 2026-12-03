@@ -38,6 +38,8 @@
 #define NIGHT_THRESHOLD_MV   1000U
 
 #define ADC_DMA_BUFFER_SIZE  1U
+
+#define PWM_PERIOD_COUNTS    3600U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -49,6 +51,7 @@
 ADC_HandleTypeDef hadc1;
 DMA_HandleTypeDef hdma_adc1;
 
+TIM_HandleTypeDef htim1;
 TIM_HandleTypeDef htim3;
 
 UART_HandleTypeDef huart2;
@@ -57,6 +60,9 @@ UART_HandleTypeDef huart2;
 uint16_t adc_value = 0;
 uint16_t voltage_mv = 0;
 uint8_t night_mode = 0;
+
+uint8_t duty_percent = 0;
+uint32_t pwm_ccr = 0;
 
 volatile uint16_t adc_dma_buffer[ADC_DMA_BUFFER_SIZE] = {0};
 volatile uint8_t adc_data_ready = 0;
@@ -71,6 +77,7 @@ static void MX_DMA_Init(void);
 static void MX_USART2_UART_Init(void);
 static void MX_ADC1_Init(void);
 static void MX_TIM3_Init(void);
+static void MX_TIM1_Init(void);
 /* USER CODE BEGIN PFP */
 void UART_SendData(uint16_t adc_value,
                    uint16_t voltage_mv,
@@ -83,6 +90,9 @@ void Process_LightData(uint16_t raw_value);
 void SamplingTimer_Start(void);
 
 void ADC_DMA_Start(void);
+
+void PWM_Start(void);
+void PWM_Update(uint16_t raw_value);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -123,11 +133,14 @@ int main(void)
   MX_USART2_UART_Init();
   MX_ADC1_Init();
   MX_TIM3_Init();
+  MX_TIM1_Init();
   /* USER CODE BEGIN 2 */
   if (HAL_ADCEx_Calibration_Start(&hadc1) != HAL_OK)
   {
     Error_Handler();
   }
+
+  PWM_Start();
 
   ADC_DMA_Start();
   
@@ -157,7 +170,7 @@ int main(void)
 
         UART_SendData(adc_value,
                       voltage_mv,
-                      0U,
+                      duty_percent,
                       night_mode);
     }
     /* USER CODE END WHILE */
@@ -257,6 +270,81 @@ static void MX_ADC1_Init(void)
   /* USER CODE BEGIN ADC1_Init 2 */
 
   /* USER CODE END ADC1_Init 2 */
+
+}
+
+/**
+  * @brief TIM1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM1_Init(void)
+{
+
+  /* USER CODE BEGIN TIM1_Init 0 */
+
+  /* USER CODE END TIM1_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+  TIM_OC_InitTypeDef sConfigOC = {0};
+  TIM_BreakDeadTimeConfigTypeDef sBreakDeadTimeConfig = {0};
+
+  /* USER CODE BEGIN TIM1_Init 1 */
+
+  /* USER CODE END TIM1_Init 1 */
+  htim1.Instance = TIM1;
+  htim1.Init.Prescaler = 0;
+  htim1.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim1.Init.Period = 3599;
+  htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim1.Init.RepetitionCounter = 0;
+  htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
+  if (HAL_TIM_Base_Init(&htim1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim1, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_TIM_PWM_Init(&htim1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim1, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sConfigOC.OCMode = TIM_OCMODE_PWM1;
+  sConfigOC.Pulse = 0;
+  sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
+  sConfigOC.OCNPolarity = TIM_OCNPOLARITY_HIGH;
+  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;
+  sConfigOC.OCIdleState = TIM_OCIDLESTATE_RESET;
+  sConfigOC.OCNIdleState = TIM_OCNIDLESTATE_RESET;
+  if (HAL_TIM_PWM_ConfigChannel(&htim1, &sConfigOC, TIM_CHANNEL_1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sBreakDeadTimeConfig.OffStateRunMode = TIM_OSSR_DISABLE;
+  sBreakDeadTimeConfig.OffStateIDLEMode = TIM_OSSI_DISABLE;
+  sBreakDeadTimeConfig.LockLevel = TIM_LOCKLEVEL_OFF;
+  sBreakDeadTimeConfig.DeadTime = 0;
+  sBreakDeadTimeConfig.BreakState = TIM_BREAK_DISABLE;
+  sBreakDeadTimeConfig.BreakPolarity = TIM_BREAKPOLARITY_HIGH;
+  sBreakDeadTimeConfig.AutomaticOutput = TIM_AUTOMATICOUTPUT_DISABLE;
+  if (HAL_TIMEx_ConfigBreakDeadTime(&htim1, &sBreakDeadTimeConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM1_Init 2 */
+
+  /* USER CODE END TIM1_Init 2 */
+  HAL_TIM_MspPostInit(&htim1);
 
 }
 
@@ -454,6 +542,8 @@ void Process_LightData(uint16_t raw_value)
                           NIGHT_LED_Pin,
                           GPIO_PIN_RESET);
     }
+
+    PWM_Update(adc_value);
 }
 
 void SamplingTimer_Start(void)
@@ -483,6 +573,36 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 
         adc_data_ready = 1;
     }
+}
+
+void PWM_Start(void)
+{
+    if (HAL_TIM_PWM_Start(&htim1,
+                          TIM_CHANNEL_1) != HAL_OK)
+    {
+        Error_Handler();
+    }
+}
+
+void PWM_Update(uint16_t raw_value)
+{
+    if (raw_value > ADC_MAX_VALUE)
+    {
+        raw_value = ADC_MAX_VALUE;
+    }
+
+    pwm_ccr =
+        ((ADC_MAX_VALUE - (uint32_t)raw_value)
+         * PWM_PERIOD_COUNTS)
+        / ADC_MAX_VALUE;
+
+    duty_percent =
+        (uint8_t)((pwm_ccr * 100U)
+                  / PWM_PERIOD_COUNTS);
+
+    __HAL_TIM_SET_COMPARE(&htim1,
+                          TIM_CHANNEL_1,
+                          pwm_ccr);
 }
 /* USER CODE END 4 */
 
