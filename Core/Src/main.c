@@ -35,7 +35,9 @@
 
 #define ADC_MAX_VALUE        4095U
 #define ADC_VREF_MV          3300U
-#define NIGHT_THRESHOLD_MV   1000U
+
+#define NIGHT_ON_THRESHOLD_MV   950U
+#define NIGHT_OFF_THRESHOLD_MV 1050U
 
 #define ADC_DMA_BUFFER_SIZE  1U
 
@@ -525,25 +527,20 @@ uint16_t ADC_ToMillivolts(uint16_t raw_value)
 void Process_LightData(uint16_t raw_value)
 {
     adc_value = raw_value;
-
     voltage_mv = ADC_ToMillivolts(adc_value);
 
-    if (voltage_mv < NIGHT_THRESHOLD_MV)
+    if (voltage_mv < NIGHT_ON_THRESHOLD_MV)
     {
-        night_mode = 1;
-
-        HAL_GPIO_WritePin(NIGHT_LED_GPIO_Port,
-                          NIGHT_LED_Pin,
-                          GPIO_PIN_SET);
+        night_mode = 1U;
     }
-    else
+    else if (voltage_mv >= NIGHT_OFF_THRESHOLD_MV)
     {
-        night_mode = 0;
-
-        HAL_GPIO_WritePin(NIGHT_LED_GPIO_Port,
-                          NIGHT_LED_Pin,
-                          GPIO_PIN_RESET);
+        night_mode = 0U;
     }
+
+    HAL_GPIO_WritePin(NIGHT_LED_GPIO_Port,
+                      NIGHT_LED_Pin,
+                      night_mode ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
     PWM_Update(adc_value);
 }
