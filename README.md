@@ -6,13 +6,17 @@ STM32F103RB 기반의 주변 밝기 감지 및 LED 자동 밝기 제어 시스�
 
 주변 조도 센서의 아날로그 전압을 측정하고, 센서 값에 따라 LED 밝기를 자동으로 변경하는 시스템입니다. STM32의 ADC, TIMER, DMA, PWM, GPIO, UART 기능을 하나의 시스템으로 통합하여 구현했습니다.
 
+조도 센서의 출력 전압을 모사하기 위해 Proteus에서는
+가변저항을 사용하고, 실보드에서는 AD2 Wavegen을
+이용하여 아날로그 입력 신호를 인가했습니다.
+
 ## 주요 기능
 
 - ADC를 이용한 주변 밝기 측정
 - TIM3 하드웨어 트리거 기반 1 kHz ADC 샘플링
 - DMA Circular Mode를 이용한 자동 데이터 취득
 - TIM1 기반 20 kHz PWM 출력 및 LED 밝기 제어
-- 입력 전압 1 V 미만에서 야간 표시 LED 활성화
+- 히스테리시스 기반 야간 표시 LED 제어(950 mV / 1050 mV)
 - PB0 GPIO를 이용한 ADC 샘플링 주기 모니터링
 - USART2를 이용한 실시간 시스템 상태 전송
 
@@ -43,12 +47,16 @@ STM32F103RB 기반의 주변 밝기 감지 및 LED 자동 밝기 제어 시스�
 - PB0: ADC Sampling Monitor
 - GPIO Mode: Output Push Pull
 - Initial State: LOW
-- Night Mode Threshold: 1000 mV
+- Night Mode ON Threshold: 950 mV
+- Night Mode OFF Threshold: 1050 mV
 - Expected PB0 Toggle Interval: 1 ms
 - Expected PB0 Frequency: 500 Hz
 
-입력 전압이 1 V 미만이면 PA5의 야간 표시 LED를
-활성화하고, 1 V 이상이면 비활성화하도록 구현했습니다.
+입력 전압이 950 mV 미만이면 PA5의 야간 표시 LED를
+활성화하고, 1050 mV 이상이면 비활성화하도록 구현했습니다.
+
+두 임계값 사이에서는 이전 출력 상태를 유지하는
+히스테리시스 제어 방식을 적용했습니다.
 
 ADC 변환 결과의 DMA 전송이 완료될 때마다 PB0를
 토글하여 외부에서 ADC 샘플링 주기를 측정할 수
@@ -70,6 +78,9 @@ ADC 변환 결과의 DMA 전송이 완료될 때마다 PB0를
 
 PA0를 통해 입력되는 주변 조도 센서의 아날로그 전압을
 12-bit 디지털 값으로 변환하도록 구현했습니다.
+
+Proteus에서는 가변저항을 사용하고, 실보드에서는
+AD2 Wavegen을 이용하여 입력 전압을 인가했습니다.
 
 ## TIM3 - ADC Sampling Timer
 
@@ -120,7 +131,7 @@ main 반복문에서 최신 ADC 데이터를 처리하여
 -  Prescaler (PSC): 0
 -  Auto Reload Register (ARR): 3599
 -  PWM Mode: PWM Mode 1
--  Output Polarity: High
+-  Output Polarity: LOW
 -  PWM Frequency: 20 kHz
 -  PWM Period: 50 us
 -  Duty Cycle: 0~100%
@@ -133,7 +144,14 @@ PWM Period = 1 / 20000 Hz
 
 CCR1 = (4095 - ADC_RAW) * 3600 / 4095
 
-Duty Cycle (%) = CCR1 / 3600 * 100
+Control Duty (%) = CCR1 / 3600 * 100
+
+LOW Duty (%) = Control Duty (%)
+
+HIGH Duty (%) = 100 - Control Duty (%)
+
+PWM 출력 극성을 LOW로 설정했으므로
+PWM 출력의 LOW 구간이 조명 제어의 활성 구간에 해당합니다.
 
 ADC 측정값이 증가할수록 PWM 듀티가 선형적으로
 감소하도록 설계하여 주변이 어두울수록 LED가 밝아지고,
@@ -218,6 +236,23 @@ Analog Discovery 2를 활용하여 PWM 출력 주파수, ADC 샘플링 주기, U
 
 이를 통해 히스테리시스 구간 내에서 이전 출력 상태가 유지되며, 임계전압 부근에서 발생하는 불필요한 출력 상태 전환이 억제됨을 확인했습니다.
 
+## AD2 기반 PWM 출력 극성 및 듀티 재검증
+
+proteus 시뮬레이션에서 수정한 PWM 출력 극성 설정이 실제 Nucleo-F103RB 보드에서도 정상적으로 동작하는지 확인하기 위해 AD2 기반 추가 검증을 수행했습니다.
+
+**이론적 듀티 계산**
+| 입력 설정 전압 | HIGH 듀티 | LOW 듀티 | 예상 밝기 |
+| --- | --- | --- | --- |
+| 0.33V | 10% | 90% | 밝음 |
+| 1.65V | 50% | 50% | 중간 |
+| 2.97V | 90% | 10% | 어두움 |
+
+측정 결과, 입력 전압이 증가할수록 PWM 출력의 HIGH 구간이 증가하고 LOW 구간이 감소하는 것을 확인했습니다.
+
+PWM 출력 극성이 LOW로 설정되어 있으므로 실제 조명 제어 듀티는 LOW 구간의 비율에 해당합니다.
+
+이를 통해 Proteus 시뮬레이션에서 수정한 PWM 출력 극성 설정이 실보드에서도 정상적으로 반영되었으며, 입력 전압에 반비례하는 PWM 조명 제어 알고리즘이 설계 의도에 맞게 동작함을 확인했습니다.
+
 ## 개발 진행 상황
 
 - [x] CubeMX 기본 프로젝트 생성
@@ -235,6 +270,10 @@ Analog Discovery 2를 활용하여 PWM 출력 주파수, ADC 샘플링 주기, U
     - [x] 9-1. 실보드 기본 동작 측정 및 문제점 분석
     - [x] 9-2. 야간 표시 LED 히스테리시스 적용
     - [x] 9-3. AD2 기반 수정 효과 검증
+    - [x] 9-4. AD2 기반 PWM 출력 극성 및 듀티 재검증
+    - [ ] 9-5. 입력 노이즈에 의한 PWM 듀티 변동 분석
+    - [ ] 9-6. ADC 이동평균 필터 적용
+    - [ ] 9-7. AD2 기반 이동평균 필터 적용 효과 검증
 - [ ] 최종 보고서·영상·태그 제출
 
 ## 시연 동영상
