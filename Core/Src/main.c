@@ -70,6 +70,15 @@ volatile uint16_t adc_dma_buffer[ADC_DMA_BUFFER_SIZE] = {0};
 volatile uint8_t adc_data_ready = 0;
 
 uint32_t last_uart_tx = 0;
+
+#define ADC_FILTER_SIZE 10U
+
+static uint16_t adc_history[ADC_FILTER_SIZE] = {0};
+static uint32_t adc_sum = 0;
+static uint8_t adc_index = 0;
+static uint8_t adc_count = 0;
+
+static volatile uint16_t adc_filtered = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -99,7 +108,28 @@ void PWM_Update(uint16_t raw_value);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static uint16_t ADC_MovingAverage(uint16_t raw)
+{
+    adc_sum -= adc_history[adc_index];
 
+    adc_history[adc_index] = raw;
+
+    adc_sum += raw;
+
+    adc_index++;
+
+    if (adc_index >= ADC_FILTER_SIZE)
+    {
+        adc_index = 0;
+    }
+
+    if (adc_count < ADC_FILTER_SIZE)
+    {
+        adc_count++;
+    }
+
+    return (uint16_t)(adc_sum / adc_count);
+}
 /* USER CODE END 0 */
 
 /**
@@ -542,7 +572,7 @@ void Process_LightData(uint16_t raw_value)
                       NIGHT_LED_Pin,
                       night_mode ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
-    PWM_Update(adc_value);
+    PWM_Update(adc_filtered);
 }
 
 void SamplingTimer_Start(void)
@@ -569,6 +599,9 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
     {
         HAL_GPIO_TogglePin(SAMPLE_MON_GPIO_Port,
                            SAMPLE_MON_Pin);
+
+        // 이동평균 필터 적용
+        adc_filtered = ADC_MovingAverage(adc_dma_buffer[0]);
 
         adc_data_ready = 1;
     }
